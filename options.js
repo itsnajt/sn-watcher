@@ -162,8 +162,8 @@ $('test').addEventListener('click', async () => {
   show('Sprawdzam…', true);
   const { view = [] } = (await chrome.runtime.sendMessage({ type: 'refresh' })) || {};
   if (!view.length) { show('Zapisano, ale żadna strona nie jest włączona.', false); return; }
-  show(view.map((s) => `${s.status && s.status.ok ? '✔' : '⚠'} ${s.name}: ${s.status ? s.status.msg : 'nie sprawdzono'}`).join('\n'),
-    view.every((s) => s.status && s.status.ok));
+  show(view.map((s) => `${s.status && s.status.ok && !s.status.warn ? '✔' : '⚠'} ${s.name}: ${s.status ? s.status.msg : 'nie sprawdzono'}`).join('\n'),
+    view.every((s) => s.status && s.status.ok && !s.status.warn));
 });
 
 load();

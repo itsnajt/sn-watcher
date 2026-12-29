@@ -8,6 +8,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const FIELDS = 'sys_id,number,short_description,state,assigned_to,assignment_group,dispatch_group,priority,sys_updated_on';
 const NO_SESSION = 'Brak sesji – zaloguj się do ServiceNow w Edge i kliknij Odśwież.';
+const NO_ACCESS = 'Brak uprawnień do tej tabeli lub listy w ServiceNow (błąd 403).';
+const PAGE_SIZE = 200;                // ile zgłoszeń na jedno zapytanie
+const MAX_PAGES = 10;                 // najwyżej 2000 zgłoszeń na stronę
 let polling = null;                   // Promise trwającego sprawdzania
 
 function baseUrl(s) {
@@ -140,28 +143,31 @@ async function snFetch(base, url, autoRelogin) {
   let snToken = (await chrome.storage.local.get(tokenKey(base)))[tokenKey(base)];
   let res = await doFetch(url, snToken);
   const isJson = (r) => (r.headers.get('content-type') || '').includes('json');
-  if (res.status === 401 || res.status === 403 || (res.ok && !isJson(res))) {
+  // 403 z JSON-em to odpowiedź API „nie masz dostępu”; reszta oznacza brak sesji
+  const denied = (r) => r.status === 403 && isJson(r);
+  const loggedOut = (r) => r.status === 401 || (r.status === 403 && !isJson(r)) || (r.ok && !isJson(r));
+  if (loggedOut(res) || denied(res)) {  // 403 bywa też skutkiem starego tokenu
     snToken = await refreshToken(base);
     if (snToken) res = await doFetch(url, snToken);
   }
-  if (res.status === 401 || res.status === 403 || (res.ok && !isJson(res))) {
-    if (autoRelogin) {
-      snToken = await reloginViaTab(base);
-      if (snToken) res = await doFetch(url, snToken);
-    }
+  if (loggedOut(res) && autoRelogin) {
+    snToken = await reloginViaTab(base);
+    if (snToken) res = await doFetch(url, snToken);
   }
-  if (res.status === 401 || res.status === 403 || (res.ok && !isJson(res))) {
-    throw new Error(NO_SESSION);
-  }
+  if (loggedOut(res)) throw new Error(NO_SESSION);
+  if (denied(res)) throw new Error(NO_ACCESS);
   if (!res.ok) throw new Error(`ServiceNow zwrócił błąd ${res.status}`);
-  return res.json();
+  const total = parseInt(res.headers.get('X-Total-Count'), 10);
+  return { rows: (await res.json()).result || [], total: Number.isNaN(total) ? null : total };
 }
 
 // ---------- sprawdzanie ----------
-function buildUrl(s) {
+function buildUrl(s, offset) {
   const base = baseUrl(s);
   const parts = [];
-  if (s.query && s.query.trim()) parts.push(s.query.trim());
+  // własne sortowanie z linku pomijamy – kolejność musi być stała między porcjami
+  const query = (s.query || '').trim().split('^').filter((p) => !/^ORDERBY/.test(p)).join('^');
+  if (query) parts.push(query);
   if (s.onlyMine) parts.push('assigned_to=javascript:gs.getUserID()');
   // grupy: Assignment group LUB Dispatch group (jeśli podane obie)
   const list = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean).join(',');
@@ -170,13 +176,14 @@ function buildUrl(s) {
   if (ag && dg) parts.push(`assignment_group.nameIN${ag}^ORdispatch_group.nameIN${dg}`);
   else if (ag) parts.push(`assignment_group.nameIN${ag}`);
   else if (dg) parts.push(`dispatch_group.nameIN${dg}`);
-  parts.push('ORDERBYDESCsys_updated_on');
+  parts.push('ORDERBYDESCsys_created_on', 'ORDERBYsys_id');
   const params = new URLSearchParams({
     sysparm_query: parts.join('^'),
     sysparm_display_value: 'true',
     sysparm_exclude_reference_link: 'true',
     sysparm_fields: FIELDS,
-    sysparm_limit: '200'
+    sysparm_limit: String(PAGE_SIZE),
+    sysparm_offset: String(offset)
   });
   return `${base}/api/now/table/${encodeURIComponent(s.table.trim())}?${params}`;
 }
@@ -196,12 +203,32 @@ const signature = (s) => JSON.stringify([
   baseUrl(s), s.table, s.query, s.states, s.onlyMine, s.assignmentGroups, s.dispatchGroups
 ]);
 
+// Pobiera całą listę porcjami. Koniec poznajemy po X-Total-Count, bo porcja
+// może być niepełna, gdy uprawnienia ukrywają część rekordów.
+async function fetchRows(s, autoRelogin) {
+  const rows = new Map();
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const offset = page * PAGE_SIZE;
+    const r = await snFetch(baseUrl(s), buildUrl(s, offset), autoRelogin);
+    for (const row of r.rows) rows.set(row.sys_id, row);
+    const more = r.total === null ? r.rows.length === PAGE_SIZE : offset + PAGE_SIZE < r.total;
+    if (!more) return { rows: [...rows.values()], truncated: false };
+  }
+  return { rows: [...rows.values()], truncated: true };
+}
+
+// Najnowsze zmiany na górze (tylko gdy ServiceNow podaje datę jako RRRR-MM-DD).
+function byUpdated(a, b) {
+  const iso = /^\d{4}-\d\d-\d\d/;
+  return iso.test(a.updated) && iso.test(b.updated) ? b.updated.localeCompare(a.updated) : 0;
+}
+
 async function fetchItems(s, autoRelogin) {
   const base = baseUrl(s);
   const table = s.table.trim();
   const wanted = wantedStates(s);
-  const data = await snFetch(base, buildUrl(s), autoRelogin);
-  return (data.result || [])
+  const { rows, truncated } = await fetchRows(s, autoRelogin);
+  const items = rows
     .filter((r) => !wanted.length || wanted.includes(String(r.state || '').trim().toLowerCase()))
     .map((r) => ({
       id: r.sys_id,
@@ -215,7 +242,9 @@ async function fetchItems(s, autoRelogin) {
       priority: r.priority || '',
       updated: r.sys_updated_on || '',
       url: `${base}/${table}.do?sys_id=${r.sys_id}`
-    }));
+    }))
+    .sort(byUpdated);
+  return { items, truncated };
 }
 
 // Strony z tego samego adresu idą po kolei (wspólna sesja), różne adresy równolegle.
@@ -228,7 +257,7 @@ async function checkAll(sources, autoRelogin) {
     for (const s of group) {
       try {
         if (noSession) throw new Error(NO_SESSION);
-        out[s.id] = { items: await fetchItems(s, autoRelogin) };
+        out[s.id] = await fetchItems(s, autoRelogin);
       } catch (e) {
         const msg = String(e.message || e);
         if (msg === NO_SESSION) noSession = true;
@@ -268,7 +297,7 @@ async function doPoll() {
   for (const s of todo) {
     const sig = signature(s);
     const prev = results[s.id] && results[s.id].sig === sig ? results[s.id] : null;
-    const { items, error } = checked[s.id];
+    const { items, error, truncated } = checked[s.id];
     if (error) {
       const noSession = error === NO_SESSION;
       results[s.id] = {
@@ -286,7 +315,8 @@ async function doPoll() {
       if (news.length) fresh.push({ source: s, items: news });
     }
     for (const i of items) known.add(i.key); // to samo zgłoszenie na dwóch listach = jedno powiadomienie
-    results[s.id] = { sig, items, checkedOnce: true, status: { ok: true, msg: `Znaleziono ${items.length}`, at } };
+    const msg = `Znaleziono ${items.length}` + (truncated ? `, ale lista jest za długa: sprawdzono tylko ${PAGE_SIZE * MAX_PAGES} pozycji. Zawęź filtr.` : '');
+    results[s.id] = { sig, items, checkedOnce: true, status: { ok: true, warn: truncated, msg, at } };
   }
 
   // odhaczenia trzymamy tylko dla zgłoszeń, które nadal są na którejś liście
@@ -354,7 +384,7 @@ async function getView() {
 async function updateBadge() {
   const view = await getView();
   const pending = view.reduce((n, s) => n + s.pending.length, 0);
-  const failed = view.filter((s) => s.status && !s.status.ok);
+  const failed = view.filter((s) => s.status && (!s.status.ok || s.status.warn));
   let text = pending ? String(pending) : '';
   let title = `ServiceNow Watcher – ${pending} do odhaczenia`;
   if (!view.length) {

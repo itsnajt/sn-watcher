@@ -16,6 +16,7 @@ Musisz być zalogowany do ServiceNow w tym samym Edge. Rozszerzenie nie zna Twoj
 - W ustawieniach kliknij **+ Dodaj stronę**, wklej link do listy i kliknij **Zapisz i sprawdź teraz**. Każda strona ma własną nazwę, filtry i przełącznik.
 - W okienku zgłoszenia są pogrupowane według stron. To samo zgłoszenie na dwóch listach pokazuje się raz.
 - Błąd jednej strony nie zatrzymuje pozostałych. Na ikonie widać wtedy licznik z wykrzyknikiem, np. `3!`.
+- Z każdej strony pobieranych jest do 2000 pozycji. Gdy lista jest dłuższa, zobaczysz ostrzeżenie; zawęź wtedy filtr.
 - Obsługiwane są tylko strony ServiceNow.
 
 ## Aktualizacja z wersji 1.3
@@ -40,3 +41,6 @@ Podmień pliki w tym samym folderze i kliknij ⟳ przy rozszerzeniu w `edge://ex
 
 ## Gdy pojawia się „!” albo „Brak sesji”
 Otwórz ServiceNow w Edge, zaloguj się i kliknij ⟳ w okienku rozszerzenia.
+
+## Gdy pojawia się „Brak uprawnień (błąd 403)”
+Sesja działa, ale Twoje konto nie ma dostępu do tej tabeli przez API. Sprawdź nazwę tabeli albo zapytaj administratora ServiceNow.

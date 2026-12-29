@@ -62,7 +62,7 @@ function sourceEl(s) {
   open.title = 'Otwórz listę w ServiceNow';
   open.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'openList', id: s.id }));
   li.append(name, open);
-  if (s.status && !s.status.ok) {
+  if (s.status && (!s.status.ok || s.status.warn)) {
     const err = document.createElement('div');
     err.className = 'srcErr';
     err.textContent = `⚠ ${s.status.msg}`;
@@ -78,7 +78,7 @@ async function render() {
   const many = view.length > 1;
   const pending = view.flatMap((s) => s.pending);
   const done = view.flatMap((s) => s.done);
-  const failed = view.filter((s) => s.status && !s.status.ok);
+  const failed = view.filter((s) => s.status && (!s.status.ok || s.status.warn));
 
   $('count').textContent = pending.length ? `(${pending.length})` : '';
   $('list').replaceChildren(...view.flatMap((s) => [...(many ? [sourceEl(s)] : []), ...s.pending.map((i) => itemEl(i, false))]));
@@ -92,7 +92,7 @@ async function render() {
   $('status').className = 'status' + (failed.length || !view.length ? ' err' : '');
   $('status').textContent = !view.length ? 'Dodaj stronę w ustawieniach ⚙'
     : !at ? 'Jeszcze nie sprawdzano…'
-    : failed.length && many ? `⚠ Nie udało się sprawdzić: ${failed.length} z ${view.length} (${fmtTime(at)})`
+    : failed.length && many ? `⚠ Strony z problemem: ${failed.length} z ${view.length} (${fmtTime(at)})`
     : failed.length ? `⚠ ${failed[0].status.msg} (${fmtTime(at)})`
     : `Ostatnie sprawdzenie: ${fmtTime(at)}`;
 }

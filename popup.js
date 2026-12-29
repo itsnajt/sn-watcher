@@ -74,7 +74,8 @@ function sourceEl(s) {
 let view = [];
 
 async function render() {
-  view = (await chrome.runtime.sendMessage({ type: 'view' })).view || [];
+  const r = await chrome.runtime.sendMessage({ type: 'view' });
+  view = r.view || [];
   const many = view.length > 1;
   const pending = view.flatMap((s) => s.pending);
   const done = view.flatMap((s) => s.done);
@@ -89,11 +90,12 @@ async function render() {
   $('openList').hidden = view.length !== 1; // przy wielu stronach ☰ jest przy każdej z nich
 
   const at = Math.max(0, ...view.map((s) => (s.status ? s.status.at : 0)));
-  $('status').className = 'status' + (failed.length || !view.length ? ' err' : '');
+  $('status').className = 'status' + (failed.length || r.stale || !view.length ? ' err' : '');
   $('status').textContent = !view.length ? 'Dodaj stronę w ustawieniach ⚙'
     : !at ? 'Jeszcze nie sprawdzano…'
     : failed.length && many ? `⚠ Strony z problemem: ${failed.length} z ${view.length} (${fmtTime(at)})`
     : failed.length ? `⚠ ${failed[0].status.msg} (${fmtTime(at)})`
+    : r.stale ? `⚠ Dawno nie sprawdzano (ostatnio ${fmtTime(at)}). Kliknij ⟳`
     : `Ostatnie sprawdzenie: ${fmtTime(at)}`;
 }
 

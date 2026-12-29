@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "minimum_chrome_version": "117",
   "name": "ServiceNow Watcher",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Co kilka minut sprawdza wybrane listy ServiceNow i pokazuje zgłoszenia w stanie Pending Dispatch / Assigned do odhaczenia.",
   "permissions": ["storage", "alarms", "notifications", "scripting", "tabs"],
   "host_permissions": ["https://*.service-now.com/*"],

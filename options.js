@@ -89,6 +89,7 @@ async function load() {
   const { settings, sources } = await getConfig();
   $('intervalMin').value = settings.intervalMin;
   $('notify').checked = settings.notify;
+  $('alerts').checked = settings.alerts;
   $('autoRelogin').checked = settings.autoRelogin;
   if (sources.length) sources.forEach((s) => addCard(s, sources.length === 1));
   else addCard(newSource(), true);
@@ -136,6 +137,7 @@ async function save() {
   }
   data.intervalMin = Math.max(0.5, Number($('intervalMin').value) || 2);
   data.notify = $('notify').checked;
+  data.alerts = $('alerts').checked;
   data.autoRelogin = $('autoRelogin').checked;
 
   try {

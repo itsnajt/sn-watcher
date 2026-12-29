@@ -34,6 +34,12 @@ Podmień pliki w tym samym folderze i kliknij ⟳ przy rozszerzeniu w `edge://ex
 - Zaznaczone pole przenosi zgłoszenie do „Odhaczone”. Odznaczenie tam przywraca je na listę.
 - Gdy zgłoszenie zmieni stan albo osobę i potem znów trafi do obserwowanego stanu, wróci na listę jako nowe.
 
+## Wykrywanie awarii
+- Przy każdym sprawdzeniu rozszerzenie sprawdza też, czy strona działa. Po pierwszym błędzie ponawia próbę po ok. 30 sekundach.
+- Wygasła sesja: powiadomienie od razu. Inny błąd: po dwóch nieudanych próbach z rzędu. Przypomnienie co 10 minut, a na koniec informacja, że znów działa.
+- Zapytanie bez odpowiedzi jest przerywane po 20 sekundach.
+- Gdy Edge jest zamknięty albo komputer śpi, rozszerzenie nie działa i nie może o niczym powiadomić.
+
 ## Sesja
 - **Podtrzymuj sesję** (osobno dla każdej strony, domyślnie wyłączone dla nowych): co 10 minut rozszerzenie po cichu wczytuje stronę ServiceNow, żeby sesja nie wygasła z bezczynności.
 - **Automatyczne logowanie**: gdy sesja jednak wygaśnie, rozszerzenie otwiera ServiceNow w karcie w tle. Jeśli logujesz się przez konto firmowe (SSO) i to logowanie jest jeszcze ważne, sesja odnowi się sama, a karta się zamknie. Gdy trzeba wpisać hasło albo kod MFA, karta zostaje otwarta i dostajesz powiadomienie. Rozszerzenie nie zapisuje i nie wpisuje haseł.

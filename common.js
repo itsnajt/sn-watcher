@@ -8,6 +8,7 @@
 const GLOBAL_DEFAULTS = {
   intervalMin: 2,                     // co ile minut sprawdzać
   notify: true,                       // powiadomienia systemowe o nowych
+  alerts: true,                       // powiadomienia, gdy strona przestanie działać
   autoRelogin: true                   // po wygaśnięciu sesji spróbuj zalogować w tle (SSO)
 };
 

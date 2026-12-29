@@ -11,6 +11,8 @@ const NO_SESSION = 'Brak sesji – zaloguj się do ServiceNow w Edge i kliknij O
 const NO_ACCESS = 'Brak uprawnień do tej tabeli lub listy w ServiceNow (błąd 403).';
 const PAGE_SIZE = 200;                // ile zgłoszeń na jedno zapytanie
 const MAX_PAGES = 10;                 // najwyżej 2000 zgłoszeń na stronę
+const FETCH_TIMEOUT_MS = 20 * 1000;   // zawieszone połączenie nie może zablokować sprawdzania
+const REMIND_MS = 10 * 60 * 1000;     // co ile przypominać o niedziałającej stronie
 let polling = null;                   // Promise trwającego sprawdzania
 
 function baseUrl(s) {
@@ -41,9 +43,12 @@ chrome.storage.onChanged.addListener((_changes, area) => {
   if (area === 'sync') setup();
 });
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === 'poll') poll();
+  if (a.name === 'poll' || a.name === 'retry') poll();
   if (a.name === 'keepalive') keepAlive();
 });
+
+// Gdyby harmonogram zniknął, odtwórz go przy każdym uruchomieniu skryptu.
+chrome.alarms.get('poll').then((a) => a || setup());
 
 // Podtrzymanie sesji: wczytanie zwykłej strony UI odświeża licznik bezczynności
 // (samo REST API nie zawsze to robi). Przy okazji odświeża token g_ck.
@@ -52,7 +57,7 @@ async function keepAlive() {
   const bases = new Set(active(sources).filter((s) => s.keepAlive).map(baseUrl));
   await Promise.all([...bases].map(async (base) => {
     try {
-      const r = await fetch(base + '/navpage.do', { credentials: 'include', cache: 'no-store' });
+      const r = await fetch(base + '/navpage.do', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       const m = (await r.text()).match(/g_ck\s*=\s*['"]([a-f0-9]{20,})['"]/i);
       if (m) await saveToken(base, m[1]);
     } catch (e) { /* offline – spróbujemy następnym razem */ }
@@ -68,7 +73,7 @@ const saveToken = (base, tok) => chrome.storage.local.set({ [tokenKey(base)]: to
 function doFetch(url, token) {
   const headers = { Accept: 'application/json' };
   if (token) headers['X-UserToken'] = token;
-  return fetch(url, { credentials: 'include', headers, cache: 'no-store' });
+  return fetch(url, { credentials: 'include', headers, cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 }
 
 async function tokenFromTab(tabId) {
@@ -114,7 +119,7 @@ async function refreshToken(base) {
   // 1) token g_ck z klasycznej strony ServiceNow (bez otwierania karty)
   for (const path of ['/navpage.do', '/home.do']) {
     try {
-      const r = await fetch(base + path, { credentials: 'include', cache: 'no-store' });
+      const r = await fetch(base + path, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       const html = await r.text();
       const m = html.match(/g_ck\s*=\s*['"]([a-f0-9]{20,})['"]/i);
       if (m) {
@@ -247,6 +252,12 @@ async function fetchItems(s, autoRelogin) {
   return { items, truncated };
 }
 
+function errorText(e) {
+  if (e.name === 'TimeoutError') return 'ServiceNow nie odpowiada.';
+  if (e instanceof TypeError && /fetch/i.test(e.message)) return 'Brak połączenia z ServiceNow.';
+  return String(e.message || e);
+}
+
 // Strony z tego samego adresu idą po kolei (wspólna sesja), różne adresy równolegle.
 // Błąd jednej strony nie wpływa na pozostałe.
 async function checkAll(sources, autoRelogin) {
@@ -259,7 +270,7 @@ async function checkAll(sources, autoRelogin) {
         if (noSession) throw new Error(NO_SESSION);
         out[s.id] = await fetchItems(s, autoRelogin);
       } catch (e) {
-        const msg = String(e.message || e);
+        const msg = errorText(e);
         if (msg === NO_SESSION) noSession = true;
         out[s.id] = { error: msg };
       }
@@ -292,7 +303,7 @@ async function doPoll() {
   const known = new Set(Object.values(results).flatMap((r) => r.items.map((i) => i.key)));
   const at = Date.now();
   const fresh = [];                   // [{ source, items }]
-  const loggedOut = new Map();        // base -> czy było już zgłoszone
+  const recovered = [];               // strony, które znów działają po zgłoszonej awarii
 
   for (const s of todo) {
     const sig = signature(s);
@@ -300,16 +311,15 @@ async function doPoll() {
     const { items, error, truncated } = checked[s.id];
     if (error) {
       const noSession = error === NO_SESSION;
+      const old = prev && prev.health && prev.health.noSession === noSession ? prev.health : null;
       results[s.id] = {
         sig, items: prev ? prev.items : [], checkedOnce: !!(prev && prev.checkedOnce),
-        status: { ok: false, msg: error, noSession, at }
+        health: { noSession, fails: old ? old.fails + 1 : 1, since: old ? old.since : at, alertedAt: old ? old.alertedAt : 0 },
+        status: { ok: false, msg: error, at }
       };
-      if (noSession) {
-        const base = baseUrl(s);
-        loggedOut.set(base, loggedOut.get(base) || !!(prev && prev.status.noSession));
-      }
       continue;
     }
+    if (prev && prev.health && prev.health.alertedAt) recovered.push({ source: s, health: prev.health });
     if (prev && prev.checkedOnce) {
       const news = items.filter((i) => !st.acked[i.key] && !known.has(i.key));
       if (news.length) fresh.push({ source: s, items: news });
@@ -324,22 +334,71 @@ async function doPoll() {
   const keys = new Set(Object.values(results).flatMap((r) => r.items.map((i) => i.key)));
   const { acked: current } = await chrome.storage.local.get({ acked: {} });
   const acked = Object.fromEntries(Object.entries(current).filter(([k]) => keys.has(k)));
+  const alerts = settings.alerts ? dueAlerts(todo, results, at) : [];
   await chrome.storage.local.set({ results, acked });
 
   if (settings.notify) for (const f of fresh) notifyNew(f.items, f.source, todo.length > 1);
-  for (const [base, reported] of loggedOut) if (!reported) notifyLogin(base);
+  for (const a of alerts) notifyProblem(a);
+  if (recovered.length) notifyRecovered(recovered, settings.alerts);
+  // pierwszy błąd: nie czekaj na kolejny termin, sprawdź ponownie za pół minuty
+  if (todo.some((s) => results[s.id].health && results[s.id].health.fails === 1)) {
+    chrome.alarms.create('retry', { delayInMinutes: 0.5 });
+  }
 }
 
-async function notifyLogin(base) {
-  const id = 'sn-login-' + base;
-  await chrome.storage.local.set({ ['notif:' + id]: base + '/navpage.do' });
+// ---------- awarie ----------
+const problemId = (s, noSession) => (noSession ? 'sn-login-' + baseUrl(s) : 'sn-broken-' + s.id);
+
+// Które awarie zgłosić teraz. Wygasła sesja: od razu, raz na adres. Inne błędy:
+// po dwóch nieudanych sprawdzeniach z rzędu. Potem przypomnienie co REMIND_MS.
+function dueAlerts(todo, results, at) {
+  const groups = new Map();
+  for (const s of todo) {
+    const { health } = results[s.id];
+    if (!health || (!health.noSession && health.fails < 2)) continue;
+    const id = problemId(s, health.noSession);
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(s);
+  }
+  const due = [];
+  for (const [id, list] of groups) {
+    const healths = list.map((s) => results[s.id].health);
+    const last = Math.max(...healths.map((h) => h.alertedAt));
+    const send = at - last >= REMIND_MS;
+    for (const h of healths) h.alertedAt = send ? at : last;
+    if (send) due.push({ id, sources: list, health: healths[0], msg: results[list[0].id].status.msg });
+  }
+  return due;
+}
+
+async function notifyProblem({ id, sources, health, msg }) {
+  const s = sources[0];
+  const names = sources.map(sourceName).join(', ');
+  const since = new Date(health.since).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  await chrome.storage.local.set({ ['notif:' + id]: health.noSession ? baseUrl(s) + '/navpage.do' : listLink(s) });
+  await chrome.notifications.clear(id); // bez tego przypomnienie nie wyskoczyłoby ponownie
   chrome.notifications.create(id, {
     type: 'basic',
     iconUrl: 'icons/icon128.png',
-    title: 'Sesja ServiceNow wygasła',
-    message: `${new URL(base).hostname}: kliknij, żeby zalogować się ponownie. Do tego czasu nowe zgłoszenia z tej strony nie będą sprawdzane.`,
+    title: health.noSession ? 'Sesja ServiceNow wygasła' : `Nie działa: ${names}`,
+    message: (health.noSession ? `${names}: kliknij, żeby się zalogować.` : msg) + ` Nowe zgłoszenia nie są sprawdzane od ${since}.`,
     priority: 2,
     requireInteraction: true
+  });
+}
+
+async function notifyRecovered(list, show) {
+  for (const { source, health } of list) {
+    const id = problemId(source, health.noSession);
+    await chrome.notifications.clear(id);
+    await chrome.storage.local.remove('notif:' + id);
+  }
+  if (!show) return;
+  chrome.notifications.create('sn-ok-' + Date.now(), {
+    type: 'basic',
+    iconUrl: 'icons/icon128.png',
+    title: 'ServiceNow Watcher znów działa',
+    message: list.map((r) => sourceName(r.source)).join(', ')
   });
 }
 
@@ -381,6 +440,14 @@ async function getView() {
   });
 }
 
+// Czy dawno nic nie sprawdzono (harmonogram stoi)?
+async function isStale(view) {
+  const times = view.filter((s) => s.status).map((s) => s.status.at);
+  if (!times.length) return false;
+  const { intervalMin } = (await getConfig()).settings;
+  return Date.now() - Math.min(...times) > Math.max(5, 3 * intervalMin) * 60 * 1000;
+}
+
 async function updateBadge() {
   const view = await getView();
   const pending = view.reduce((n, s) => n + s.pending.length, 0);
@@ -406,7 +473,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
       await pollFresh();
       reply({ view: await getView() });
     } else if (msg.type === 'view') {
-      reply({ view: await getView() });
+      const view = await getView();
+      reply({ view, stale: await isStale(view) });
     } else if (msg.type === 'openList') {
       const s = (await getConfig()).sources.find((x) => x.id === msg.id);
       if (s) chrome.tabs.create({ url: listLink(s) });

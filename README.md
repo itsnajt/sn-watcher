@@ -1,6 +1,6 @@
 # ServiceNow Watcher (Edge)
 
-Co kilka minut sprawdza ServiceNow na Twojej zalogowanej sesji i pokazuje zgłoszenia w stanie **Pending Dispatch** / **Assigned**. Każde możesz odhaczyć. Na ikonie widać licznik, a nowe zgłoszenie wywołuje powiadomienie.
+Co kilka minut sprawdza wybrane listy ServiceNow (jedną lub wiele, także z różnych adresów) na Twojej zalogowanej sesji i pokazuje zgłoszenia w stanie **Pending Dispatch** / **Assigned**. Każde możesz odhaczyć. Na ikonie widać licznik, a nowe zgłoszenie wywołuje powiadomienie.
 
 ## Instalacja
 1. Rozpakuj ZIP do folderu, którego nie usuniesz (np. `Dokumenty\sn-watcher`).
@@ -12,7 +12,16 @@ Co kilka minut sprawdza ServiceNow na Twojej zalogowanej sesji i pokazuje zgłos
 
 Musisz być zalogowany do ServiceNow w tym samym Edge. Rozszerzenie nie zna Twojego hasła, korzysta z sesji przeglądarki.
 
-## Ustawienia
+## Wiele stron
+- W ustawieniach kliknij **+ Dodaj stronę**, wklej link do listy i kliknij **Zapisz i sprawdź teraz**. Każda strona ma własną nazwę, filtry i przełącznik.
+- W okienku zgłoszenia są pogrupowane według stron. To samo zgłoszenie na dwóch listach pokazuje się raz.
+- Błąd jednej strony nie zatrzymuje pozostałych. Na ikonie widać wtedy licznik z wykrzyknikiem, np. `3!`.
+- Obsługiwane są tylko strony ServiceNow.
+
+## Aktualizacja z wersji 1.3
+Podmień pliki w tym samym folderze i kliknij ⟳ przy rozszerzeniu w `edge://extensions`. Nie usuwaj rozszerzenia: dotychczasowe ustawienia i odhaczenia przejdą na pierwszą stronę.
+
+## Ustawienia strony
 - **Link do listy (najprościej)**: ustaw w ServiceNow listę z filtrami, skopiuj adres z paska i wklej. Potem kliknij **Wczytaj z linku**, a na koniec **Zapisz i sprawdź teraz**. Działają linki klasyczne (`…_list.do?sysparm_query=…`) i z nowego interfejsu (`/now/nav/ui/classic/…`). Linki z Workspace nie działają, bo nie zawierają filtrów.
 - **Tabela**: domyślnie `wm_task` (zadania Field Service, w których występują stany Pending Dispatch i Assigned). Dla incydentów wpisz `incident`, dla zadań katalogowych `sc_task`.
 - **Stany**: nazwy dokładnie takie, jak widać w kolumnie State, oddzielone przecinkami.
@@ -25,7 +34,7 @@ Musisz być zalogowany do ServiceNow w tym samym Edge. Rozszerzenie nie zna Twoj
 - Gdy zgłoszenie zmieni stan albo osobę i potem znów trafi do obserwowanego stanu, wróci na listę jako nowe.
 
 ## Sesja
-- **Podtrzymuj sesję**: co 10 minut rozszerzenie po cichu wczytuje stronę ServiceNow, żeby sesja nie wygasła z bezczynności.
+- **Podtrzymuj sesję** (osobno dla każdej strony, domyślnie wyłączone dla nowych): co 10 minut rozszerzenie po cichu wczytuje stronę ServiceNow, żeby sesja nie wygasła z bezczynności.
 - **Automatyczne logowanie**: gdy sesja jednak wygaśnie, rozszerzenie otwiera ServiceNow w karcie w tle. Jeśli logujesz się przez konto firmowe (SSO) i to logowanie jest jeszcze ważne, sesja odnowi się sama, a karta się zamknie. Gdy trzeba wpisać hasło albo kod MFA, karta zostaje otwarta i dostajesz powiadomienie. Rozszerzenie nie zapisuje i nie wpisuje haseł.
 - Jeśli firma ustawiła sztywny maksymalny czas sesji, rozszerzenie go nie obejdzie i co jakiś czas trzeba będzie zalogować się ręcznie.
 

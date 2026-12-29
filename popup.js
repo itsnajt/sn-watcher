@@ -52,22 +52,49 @@ function itemEl(item, checked) {
   return li;
 }
 
+function sourceEl(s) {
+  const li = document.createElement('li');
+  li.className = 'source';
+  const name = document.createElement('strong');
+  name.textContent = `${s.name} (${s.pending.length})`;
+  const open = document.createElement('button');
+  open.textContent = '☰';
+  open.title = 'Otwórz listę w ServiceNow';
+  open.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'openList', id: s.id }));
+  li.append(name, open);
+  if (s.status && !s.status.ok) {
+    const err = document.createElement('div');
+    err.className = 'srcErr';
+    err.textContent = `⚠ ${s.status.msg}`;
+    li.append(err);
+  }
+  return li;
+}
+
+let view = [];
+
 async function render() {
-  const st = await chrome.storage.local.get({ items: [], acked: {}, status: null });
-  const pending = st.items.filter((i) => !st.acked[i.key]);
-  const done = st.items.filter((i) => st.acked[i.key]);
+  view = (await chrome.runtime.sendMessage({ type: 'view' })).view || [];
+  const many = view.length > 1;
+  const pending = view.flatMap((s) => s.pending);
+  const done = view.flatMap((s) => s.done);
+  const failed = view.filter((s) => s.status && !s.status.ok);
 
   $('count').textContent = pending.length ? `(${pending.length})` : '';
-  $('list').replaceChildren(...pending.map((i) => itemEl(i, false)));
+  $('list').replaceChildren(...view.flatMap((s) => [...(many ? [sourceEl(s)] : []), ...s.pending.map((i) => itemEl(i, false))]));
   $('done').replaceChildren(...done.map((i) => itemEl(i, true)));
   $('doneCount').textContent = done.length;
-  $('empty').hidden = pending.length > 0 || !(st.status && st.status.ok);
+  $('empty').hidden = pending.length > 0 || !view.length || view.some((s) => !s.status || !s.status.ok);
   $('ackAll').disabled = pending.length === 0;
+  $('openList').hidden = view.length !== 1; // przy wielu stronach ☰ jest przy każdej z nich
 
-  const s = st.status;
-  $('status').className = 'status' + (s && !s.ok ? ' err' : '');
-  $('status').textContent = !s ? 'Jeszcze nie sprawdzano…'
-    : s.ok ? `Ostatnie sprawdzenie: ${fmtTime(s.at)}` : `⚠ ${s.msg} (${fmtTime(s.at)})`;
+  const at = Math.max(0, ...view.map((s) => (s.status ? s.status.at : 0)));
+  $('status').className = 'status' + (failed.length || !view.length ? ' err' : '');
+  $('status').textContent = !view.length ? 'Dodaj stronę w ustawieniach ⚙'
+    : !at ? 'Jeszcze nie sprawdzano…'
+    : failed.length && many ? `⚠ Nie udało się sprawdzić: ${failed.length} z ${view.length} (${fmtTime(at)})`
+    : failed.length ? `⚠ ${failed[0].status.msg} (${fmtTime(at)})`
+    : `Ostatnie sprawdzenie: ${fmtTime(at)}`;
 }
 
 $('refresh').addEventListener('click', async () => {
@@ -76,12 +103,10 @@ $('refresh').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'refresh' });
   render();
 });
-$('openList').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'openList' }));
+$('openList').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'openList', id: view[0].id }));
 $('settings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('ackAll').addEventListener('click', async () => {
-  const st = await chrome.storage.local.get({ items: [], acked: {} });
-  const keys = st.items.filter((i) => !st.acked[i.key]).map((i) => i.key);
-  await chrome.runtime.sendMessage({ type: 'ack', keys });
+  await chrome.runtime.sendMessage({ type: 'ack', keys: view.flatMap((s) => s.pending.map((i) => i.key)) });
   render();
 });
 

@@ -41,3 +41,8 @@ header {
 .empty { text-align: center; color: #57606a; padding: 16px; margin: 0; }
 details { border-top: 1px solid #e5e7eb; }
 summary { padding: 8px 12px; cursor: pointer; color: #57606a; font-size: 12px; }
+.list li.source { flex-wrap: wrap; align-items: center; background: #f6f8fa; position: sticky; top: 0; z-index: 1; }
+.source strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source button { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; cursor: pointer; }
+.srcErr { flex-basis: 100%; color: #9a6700; font-size: 12px; }
+[hidden] { display: none !important; }

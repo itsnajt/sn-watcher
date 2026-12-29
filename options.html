@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>ServiceNow Watcher – ustawienia</title>
   <style>
+    * { box-sizing: border-box; }
     body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; color: #1f2328; max-width: 640px; margin: 32px auto; padding: 0 16px; }
     h1 { font-size: 20px; }
     label { display: block; font-weight: 600; margin-top: 16px; }
@@ -14,6 +15,13 @@
     .row label { margin: 0; font-weight: 400; }
     button { margin-top: 20px; padding: 7px 14px; border-radius: 6px; border: 1px solid #1f883d; background: #1f883d; color: #fff; cursor: pointer; font: inherit; }
     button.secondary { background: #fff; color: #1f2328; border-color: #d0d7de; margin-left: 6px; }
+    h2 { font-size: 16px; margin: 28px 0 4px; }
+    .source { border: 1px solid #d0d7de; border-radius: 8px; padding: 10px 14px; margin-top: 10px; }
+    .source.off .title { color: #57606a; text-decoration: line-through; }
+    .source summary { cursor: pointer; font-weight: 600; }
+    label.check { font-weight: 400; }
+    button.danger { background: #fff; color: #c62828; border-color: #c62828; }
+    #msg { white-space: pre-line; }
     #msg { margin-top: 12px; }
     .box { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px; margin-top: 12px; }
     .box button { margin-top: 10px; }
@@ -23,50 +31,68 @@
 <body>
   <h1>ServiceNow Watcher – ustawienia</h1>
 
-  <div class="box">
-    <label style="margin-top:0">Link do listy z filtrami
-      <span class="hint">Ustaw w ServiceNow listę dokładnie tak, jak chcesz (filtry, grupy, stany), skopiuj adres z paska i wklej tutaj. Rozszerzenie będzie sprawdzać dokładnie tę listę.</span>
-      <input id="listUrl" type="text" placeholder="https://firma.service-now.com/wm_task_list.do?sysparm_query=...">
-    </label>
-    <button id="parse" class="secondary" style="margin-left:0">Wczytaj z linku</button>
-    <button id="clearLink" class="secondary">Wyczyść link</button>
-  </div>
+  <h2>Sprawdzane strony</h2>
+  <p class="hint">Możesz dodać dowolną liczbę list, z jednego lub z różnych adresów ServiceNow.</p>
+  <div id="sources"></div>
+  <button id="add" class="secondary" style="margin:12px 0 0">+ Dodaj stronę</button>
 
-  <p class="hint" style="margin-top:20px">…albo ustaw ręcznie:</p>
+  <template id="sourceTpl">
+    <details class="source">
+      <summary><span class="title"></span></summary>
+      <label>Nazwa
+        <span class="hint">Dowolna, np. Kraków. Widać ją w okienku i w powiadomieniach.</span>
+        <input data-f="name" type="text">
+      </label>
+      <label class="check"><input data-f="enabled" type="checkbox"> Sprawdzaj tę stronę</label>
+      <div class="box link">
+        <label style="margin-top:0">Link do listy z filtrami
+          <span class="hint">Ustaw w ServiceNow listę dokładnie tak, jak chcesz (filtry, grupy, stany), skopiuj adres z paska i wklej tutaj. Rozszerzenie będzie sprawdzać dokładnie tę listę.</span>
+          <input data-f="listUrl" type="text" placeholder="https://firma.service-now.com/wm_task_list.do?sysparm_query=...">
+        </label>
+        <button data-a="parse" class="secondary" style="margin-left:0">Wczytaj z linku</button>
+        <button data-a="clearLink" class="secondary">Wyczyść link</button>
+      </div>
 
-  <label>Adres ServiceNow
-    <span class="hint">np. https://firma.service-now.com (musisz być zalogowany w Edge)</span>
-    <input id="instance" type="text" placeholder="https://firma.service-now.com">
-  </label>
+      <p class="hint" style="margin-top:20px">…albo ustaw ręcznie:</p>
 
-  <label>Tabela
-    <span class="hint">wm_task = zadania Field Service (Pending Dispatch / Assigned). Inne: incident, sc_task, wm_order…</span>
-    <input id="table" type="text">
-  </label>
+      <label>Adres ServiceNow
+        <span class="hint">np. https://firma.service-now.com (musisz być zalogowany w Edge)</span>
+        <input data-f="instance" type="text" placeholder="https://firma.service-now.com">
+      </label>
 
-  <label>Stany do obserwowania
-    <span class="hint">Po przecinku, dokładnie jak w ServiceNow. Puste = wszystko z zapytania poniżej.</span>
-    <input id="states" type="text">
-  </label>
+      <label>Tabela
+        <span class="hint">wm_task = zadania Field Service (Pending Dispatch / Assigned). Inne: incident, sc_task, wm_order…</span>
+        <input data-f="table" type="text">
+      </label>
 
-  <label>Assignment group
-    <span class="hint">Nazwy grup dokładnie jak w ServiceNow, po przecinku. Puste = bez filtra.</span>
-    <input id="assignmentGroups" type="text" placeholder="np. FSM Kraków, FSM Warszawa">
-  </label>
+      <label>Stany do obserwowania
+        <span class="hint">Po przecinku, dokładnie jak w ServiceNow. Puste = wszystko z zapytania poniżej.</span>
+        <input data-f="states" type="text">
+      </label>
 
-  <label>Dispatch group
-    <span class="hint">Jak wyżej. Jeśli wypełnisz oba pola, pokaże zgłoszenia pasujące do <b>którejkolwiek</b> z grup.</span>
-    <input id="dispatchGroups" type="text" placeholder="np. Dispatch Południe">
-  </label>
+      <label>Assignment group
+        <span class="hint">Nazwy grup dokładnie jak w ServiceNow, po przecinku. Puste = bez filtra.</span>
+        <input data-f="assignmentGroups" type="text" placeholder="np. FSM Kraków, FSM Warszawa">
+      </label>
 
-  <label>Filtr (encoded query)
-    <span class="hint">Najprościej: ustaw filtr na liście w ServiceNow → prawy klik na „breadcrumb” filtra → <b>Copy query</b> i wklej tutaj. Np. assignment_group=…^active=true</span>
-    <textarea id="query"></textarea>
-  </label>
+      <label>Dispatch group
+        <span class="hint">Jak wyżej. Jeśli wypełnisz oba pola, pokaże zgłoszenia pasujące do <b>którejkolwiek</b> z grup.</span>
+        <input data-f="dispatchGroups" type="text" placeholder="np. Dispatch Południe">
+      </label>
 
-  <div class="row"><input id="onlyMine" type="checkbox"><label for="onlyMine">Tylko zgłoszenia przypisane do mnie (Assigned to = ja)</label></div>
+      <label>Filtr (encoded query)
+        <span class="hint">Najprościej: ustaw filtr na liście w ServiceNow → prawy klik na „breadcrumb” filtra → <b>Copy query</b> i wklej tutaj. Np. assignment_group=…^active=true</span>
+        <textarea data-f="query"></textarea>
+      </label>
+
+      <label class="check"><input data-f="onlyMine" type="checkbox"> Tylko zgłoszenia przypisane do mnie (Assigned to = ja)</label>
+      <label class="check"><input data-f="keepAlive" type="checkbox"> Podtrzymuj sesję tej strony (co 10 min „odwiedza” ją w tle)</label>
+      <button data-a="remove" class="danger">Usuń tę stronę</button>
+    </details>
+  </template>
+
+  <h2>Ustawienia ogólne</h2>
   <div class="row"><input id="notify" type="checkbox"><label for="notify">Powiadomienie, gdy pojawi się nowe zgłoszenie</label></div>
-  <div class="row"><input id="keepAlive" type="checkbox"><label for="keepAlive">Podtrzymuj sesję (co 10 min „odwiedza” ServiceNow w tle)</label></div>
   <div class="row"><input id="autoRelogin" type="checkbox"><label for="autoRelogin">Gdy sesja wygaśnie, spróbuj zalogować automatycznie w karcie w tle (działa przy logowaniu firmowym / SSO)</label></div>
 
   <label>Sprawdzaj co (minuty)
@@ -76,6 +102,7 @@
   <button id="save">Zapisz</button><button id="test" class="secondary">Zapisz i sprawdź teraz</button>
   <div id="msg"></div>
 
+  <script src="common.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

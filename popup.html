@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div>
+      <strong>ServiceNow Watcher</strong>
+      <span id="count" class="count"></span>
+    </div>
+    <div class="actions">
+      <button id="openList" title="Otwórz listę w ServiceNow">☰</button>
+      <button id="refresh" title="Sprawdź teraz">⟳</button>
+      <button id="settings" title="Ustawienia">⚙</button>
+    </div>
+  </header>
+
+  <div id="status" class="status"></div>
+
+  <div class="toolbar">
+    <button id="ackAll">Odhacz wszystkie</button>
+  </div>
+
+  <ul id="list" class="list"></ul>
+  <p id="empty" class="empty" hidden>Nic do odhaczenia 🎉</p>
+
+  <details id="doneBox">
+    <summary>Odhaczone (<span id="doneCount">0</span>)</summary>
+    <ul id="done" class="list done"></ul>
+  </details>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <title>ServiceNow Watcher – ustawienia</title>
+  <style>
+    body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; color: #1f2328; max-width: 640px; margin: 32px auto; padding: 0 16px; }
+    h1 { font-size: 20px; }
+    label { display: block; font-weight: 600; margin-top: 16px; }
+    .hint { font-weight: 400; color: #57606a; font-size: 12px; }
+    input[type=text], input[type=number], textarea { width: 100%; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; font: inherit; margin-top: 4px; }
+    textarea { min-height: 60px; font-family: Consolas, monospace; font-size: 12px; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+    .row label { margin: 0; font-weight: 400; }
+    button { margin-top: 20px; padding: 7px 14px; border-radius: 6px; border: 1px solid #1f883d; background: #1f883d; color: #fff; cursor: pointer; font: inherit; }
+    button.secondary { background: #fff; color: #1f2328; border-color: #d0d7de; margin-left: 6px; }
+    #msg { margin-top: 12px; }
+    .box { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px; margin-top: 12px; }
+    .box button { margin-top: 10px; }
+    .ok { color: #1a7f37; } .err { color: #9a6700; }
+  </style>
+</head>
+<body>
+  <h1>ServiceNow Watcher – ustawienia</h1>
+
+  <div class="box">
+    <label style="margin-top:0">Link do listy z filtrami
+      <span class="hint">Ustaw w ServiceNow listę dokładnie tak, jak chcesz (filtry, grupy, stany), skopiuj adres z paska i wklej tutaj. Rozszerzenie będzie sprawdzać dokładnie tę listę.</span>
+      <input id="listUrl" type="text" placeholder="https://firma.service-now.com/wm_task_list.do?sysparm_query=...">
+    </label>
+    <button id="parse" class="secondary" style="margin-left:0">Wczytaj z linku</button>
+    <button id="clearLink" class="secondary">Wyczyść link</button>
+  </div>
+
+  <p class="hint" style="margin-top:20px">…albo ustaw ręcznie:</p>
+
+  <label>Adres ServiceNow
+    <span class="hint">np. https://firma.service-now.com (musisz być zalogowany w Edge)</span>
+    <input id="instance" type="text" placeholder="https://firma.service-now.com">
+  </label>
+
+  <label>Tabela
+    <span class="hint">wm_task = zadania Field Service (Pending Dispatch / Assigned). Inne: incident, sc_task, wm_order…</span>
+    <input id="table" type="text">
+  </label>
+
+  <label>Stany do obserwowania
+    <span class="hint">Po przecinku, dokładnie jak w ServiceNow. Puste = wszystko z zapytania poniżej.</span>
+    <input id="states" type="text">
+  </label>
+
+  <label>Assignment group
+    <span class="hint">Nazwy grup dokładnie jak w ServiceNow, po przecinku. Puste = bez filtra.</span>
+    <input id="assignmentGroups" type="text" placeholder="np. FSM Kraków, FSM Warszawa">
+  </label>
+
+  <label>Dispatch group
+    <span class="hint">Jak wyżej. Jeśli wypełnisz oba pola, pokaże zgłoszenia pasujące do <b>którejkolwiek</b> z grup.</span>
+    <input id="dispatchGroups" type="text" placeholder="np. Dispatch Południe">
+  </label>
+
+  <label>Filtr (encoded query)
+    <span class="hint">Najprościej: ustaw filtr na liście w ServiceNow → prawy klik na „breadcrumb” filtra → <b>Copy query</b> i wklej tutaj. Np. assignment_group=…^active=true</span>
+    <textarea id="query"></textarea>
+  </label>
+
+  <div class="row"><input id="onlyMine" type="checkbox"><label for="onlyMine">Tylko zgłoszenia przypisane do mnie (Assigned to = ja)</label></div>
+  <div class="row"><input id="notify" type="checkbox"><label for="notify">Powiadomienie, gdy pojawi się nowe zgłoszenie</label></div>
+  <div class="row"><input id="keepAlive" type="checkbox"><label for="keepAlive">Podtrzymuj sesję (co 10 min „odwiedza” ServiceNow w tle)</label></div>
+  <div class="row"><input id="autoRelogin" type="checkbox"><label for="autoRelogin">Gdy sesja wygaśnie, spróbuj zalogować automatycznie w karcie w tle (działa przy logowaniu firmowym / SSO)</label></div>
+
+  <label>Sprawdzaj co (minuty)
+    <input id="intervalMin" type="number" min="0.5" step="0.5" style="width:120px">
+  </label>
+
+  <button id="save">Zapisz</button><button id="test" class="secondary">Zapisz i sprawdź teraz</button>
+  <div id="msg"></div>
+
+  <script src="options.js"></script>
+</body>
+</html>
